@@ -26,7 +26,9 @@ class LogGenerator(threading.Thread):
 
         # Thread safety guard for state updates
         self._lock = threading.Lock()
-        self._running = True
+        # Set by stop(). Waiting on it instead of time.sleep() lets stop() wake the
+        # thread immediately, even in the middle of a long interval.
+        self._stop_event = threading.Event()
         self.counter = 0
 
     def update_configuration(self, enabled=None, interval=None, batch_size=None):
@@ -52,7 +54,10 @@ class LogGenerator(threading.Thread):
 
         log_rng = self.logger.getChild("rng").debug
 
-        while self._running:
+        stop_wait = self._stop_event.wait
+        stopped = self._stop_event.is_set
+
+        while not stopped():
             with self._lock:
                 is_active = self.enabled
                 current_interval = self.interval
@@ -82,23 +87,28 @@ class LogGenerator(threading.Thread):
 
                     self.counter = counter
 
-                    # Update anchor. Using `now` instead of `next_log_time` prevents
-                    # a rapid-fire catch-up loop if the thread was starved/paused.
-                    last_log_time = now = monotonic()
+                    # Fixed-rate schedule: the next batch is due one interval after this
+                    # one was *due*, not after it finished, so the time spent logging
+                    # isn't added on top of the interval. If we fell behind (batch slower
+                    # than the interval, or the thread was paused), fire again right away
+                    # but never build up more than one interval of debt, so there is no
+                    # rapid-fire catch-up burst.
+                    now = monotonic()
+                    last_log_time = max(next_log_time, now - current_interval)
                     next_log_time = last_log_time + current_interval
 
                 # Calculate exact wait time
                 if next_log_time > now:
-                    time.sleep(next_log_time - now)
+                    stop_wait(next_log_time - now)
 
             else:
                 # Idle state: Wait indefinitely until re-enabled or stopped
 
-                time.sleep(0.1)
+                stop_wait(0.1)
 
                 # Reset the anchor so it fires instantly when turned back on
                 last_log_time = monotonic() - self.interval
 
     def stop(self):
-        self._running = False
+        self._stop_event.set()
         self.join(3)

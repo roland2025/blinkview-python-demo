@@ -13,7 +13,7 @@ from shared_utils.tcp_logger import setup_tcp_logger
 
 
 def main():
-    logger = setup_tcp_logger(port=5144, log_level="DEBUG", logger_name="ui")
+    logger = setup_tcp_logger(port=5144, log_level="DEBUG", logger_name="ui", fast_records=True)
 
     app = QApplication(sys.argv)
     app.setStyle("Fusion")

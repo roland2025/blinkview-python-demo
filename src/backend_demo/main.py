@@ -9,7 +9,7 @@ from shared_utils.tcp_logger import setup_tcp_logger
 
 
 def main():
-    logger = setup_tcp_logger(host="127.0.0.1", port=5143, log_level="DEBUG", logger_name="server")
+    logger = setup_tcp_logger(host="127.0.0.1", port=5143, log_level="DEBUG", logger_name="server", fast_records=True)
 
     backend = BackendServer(logger)
     backend.start()
